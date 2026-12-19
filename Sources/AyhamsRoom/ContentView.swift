@@ -164,7 +164,7 @@ struct ContentView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial.opacity(0.82), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.ultraThinMaterial).opacity(0.82) }
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.12), lineWidth: 1))
     }
 
@@ -187,7 +187,7 @@ struct ContentView: View {
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity).frame(height: 61)
-            .background(.ultraThinMaterial.opacity(0.72), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .background { RoundedRectangle(cornerRadius: 15, style: .continuous).fill(.ultraThinMaterial).opacity(0.72) }
             .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(.white.opacity(0.10), lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -297,12 +297,14 @@ private struct BedroomScene: View {
                 .position(x: w * 0.5, y: h * 0.62 + cameraOffset.height * 0.4)
 
                 // Bedside furniture and warm lamp.
+                Group {
                 RoundedRectangle(cornerRadius: 8).fill(RoomPalette.wood).frame(width: w * 0.19, height: h * 0.19)
                     .position(x: w * 0.09, y: h * 0.66)
                 RoundedRectangle(cornerRadius: 5).fill(Color(red: 0.30, green: 0.20, blue: 0.17)).frame(width: w * 0.16, height: 8)
                     .position(x: w * 0.09, y: h * 0.60)
                 LampView().frame(width: 54, height: 86).position(x: w * 0.09, y: h * 0.52)
                 Circle().fill(Color.orange.opacity(0.16)).frame(width: 180).blur(radius: 35).position(x: w * 0.12, y: h * 0.50)
+                }
 
                 // Floor strip.
                 Rectangle().fill(Color.black.opacity(0.22)).frame(height: h * 0.13).position(x: w * 0.5, y: h * 0.96)
@@ -410,7 +412,7 @@ private struct SettingsScreen: View {
                 }
             }
             .navigationTitle("Settings")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } } }
         }
     }
 }
@@ -435,11 +437,9 @@ private struct JournalScreen: View {
             }
             .padding(22)
             .navigationTitle("Room Journal")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { dismiss() } } }
         }
     }
 }
 
-#Preview {
-    ContentView()
-}
+

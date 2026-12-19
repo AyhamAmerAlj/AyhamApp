@@ -17,12 +17,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode
-        run: |
-          XCODE_PATH=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer
-          sudo xcode-select -s "$XCODE_PATH"
-          xcodebuild -version
-
       - name: Install certificate and profile
         env:
           P12_BASE64: ${{ secrets.P12_BASE64 }}

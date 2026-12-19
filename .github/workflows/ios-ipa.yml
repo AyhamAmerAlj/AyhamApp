@@ -5,25 +5,31 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode
-        run: |
-          XCODE_PATH=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer
-          sudo xcode-select -s "$XCODE_PATH"
-          xcodebuild -version
+
+      - name: Xcode version
+        run: xcodebuild -version
+
       - name: Build unsigned archive
         run: |
+          set -o pipefail
+          mkdir -p build
           xcodebuild -project AyhamsRoom.xcodeproj \
             -scheme AyhamsRoom \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -archivePath "$PWD/build/AyhamsRoom.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO archive
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            archive 2>&1 | tee build/xcodebuild.log || { grep -E "error:" build/xcodebuild.log | head -30; exit 1; }
+
       - name: Package unsigned IPA
         run: |
           mkdir -p build/export/Payload
@@ -32,8 +38,17 @@ jobs:
           cp -R "$APP" build/export/Payload/
           cd build/export
           zip -qr ../AyhamsRoom-unsigned.ipa Payload
+
       - uses: actions/upload-artifact@v4
         with:
           name: AyhamsRoom-unsigned-ipa
           path: build/AyhamsRoom-unsigned.ipa
           if-no-files-found: error
+
+      - name: Publish to Releases (direct download link)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" build/AyhamsRoom-unsigned.ipa \
+            --title "Build ${{ github.run_number }}" \
+            --notes "Unsigned IPA. Sign it on your iPhone with ESign / Feather / similar, using your certificate."
