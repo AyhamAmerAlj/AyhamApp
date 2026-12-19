@@ -39,16 +39,56 @@ jobs:
           cd build/export
           zip -qr ../AyhamsRoom-unsigned.ipa Payload
 
+      - name: Sign IPA (if signing bundle exists)
+        if: ${{ hashFiles('signing/signing.enc') != '' }}
+        env:
+          BUNDLE_PASS: ${{ secrets.BUNDLE_PASS }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+        run: |
+          set -e
+          test -n "$BUNDLE_PASS" || { echo "Missing secret BUNDLE_PASS"; exit 1; }
+          mkdir -p sign
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -md sha256 -in signing/signing.enc -pass env:BUNDLE_PASS | tar -xz -C sign
+          KC="$RUNNER_TEMP/build.keychain-db"; KCP="$(uuidgen)"
+          security create-keychain -p "$KCP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KCP" "$KC"
+          security import sign/cert.p12 -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KCP" "$KC" >/dev/null
+          security list-keychain -d user -s "$KC" login.keychain-db
+          security find-identity -v -p codesigning "$KC"
+          HASH=$(security find-identity -v -p codesigning "$KC" | awk 'NR==1{print $2}')
+          test -n "$HASH" || { echo "No valid signing identity in p12"; exit 1; }
+          security cms -D -i sign/profile.mobileprovision > sign/profile.plist
+          /usr/libexec/PlistBuddy -x -c "Print :Entitlements" sign/profile.plist > sign/entitlements.plist
+          APPID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:application-identifier" sign/profile.plist)
+          BID="${APPID#*.}"
+          echo "Profile app id: $APPID"
+          rm -rf resign && mkdir resign && cd resign
+          unzip -q ../build/AyhamsRoom-unsigned.ipa
+          APP=$(ls -d Payload/*.app | head -1)
+          if [ "$BID" != "*" ] && [[ "$BID" != *"*" ]]; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BID" "$APP/Info.plist"
+          else
+            echo "Wildcard profile; keeping bundle id"
+          fi
+          rm -rf "$APP/_CodeSignature"
+          cp ../sign/profile.mobileprovision "$APP/embedded.mobileprovision"
+          codesign -f -s "$HASH" --entitlements ../sign/entitlements.plist --timestamp=none "$APP"
+          codesign -dv "$APP" 2>&1 | head -5
+          zip -qry ../build/AyhamsRoom-signed.ipa Payload
+          cd ..
+          security delete-keychain "$KC" || true
+
       - uses: actions/upload-artifact@v4
         with:
-          name: AyhamsRoom-unsigned-ipa
-          path: build/AyhamsRoom-unsigned.ipa
+          name: AyhamsRoom-ipa
+          path: build/*.ipa
           if-no-files-found: error
 
       - name: Publish to Releases (direct download link)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" build/AyhamsRoom-unsigned.ipa \
-            --title "Build ${{ github.run_number }}" \
-            --notes "Unsigned IPA. Sign it on your iPhone with ESign / Feather / similar, using your certificate."
+          if [ -f build/AyhamsRoom-signed.ipa ]; then F=build/AyhamsRoom-signed.ipa; N="Signed IPA - install directly"; else F=build/AyhamsRoom-unsigned.ipa; N="Unsigned IPA - needs signing"; fi
+          gh release create "build-${{ github.run_number }}" "$F" --title "Build ${{ github.run_number }}" --notes "$N"
