@@ -1,0 +1,39 @@
+name: Build iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          XCODE_PATH=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer
+          sudo xcode-select -s "$XCODE_PATH"
+          xcodebuild -version
+      - name: Build unsigned archive
+        run: |
+          xcodebuild -project AyhamsRoom.xcodeproj \
+            -scheme AyhamsRoom \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/AyhamsRoom.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO archive
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/export/Payload
+          APP=$(find build/AyhamsRoom.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP"
+          cp -R "$APP" build/export/Payload/
+          cd build/export
+          zip -qr ../AyhamsRoom-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AyhamsRoom-unsigned-ipa
+          path: build/AyhamsRoom-unsigned.ipa
+          if-no-files-found: error
